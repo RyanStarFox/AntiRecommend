@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anti-Recommend
 // @namespace    https://github.com/RyanStarFox/AntiRecommend
-// @version      1.7.6
+// @version      1.7.7
 // @description  Remove recommendations/hot lists, disable autoplay, and redirect distracting entry pages on YouTube, Bilibili, and Zhihu (ad blocking moved to AntiAds)
 // @author       ryanstarfox
 // @match        https://www.youtube.com/*
@@ -254,6 +254,13 @@
     .Post-RelatedReadings,
     [class*="RelatedReadings"],
     [class*="Recommendations-Main"] {
+      display: none !important;
+    }
+
+    /* Question page sidebar: 相关问题 */
+    .SimilarQuestions,
+    [class*="SimilarQuestions"],
+    .Card:has(.SimilarQuestions-title) {
       display: none !important;
     }
 
@@ -881,9 +888,17 @@
     hideSelector('[class*="RelatedReadings"]');
     hideSelector('.HotList');
     hideSelector('.HotList-list');
+    hideSelector('.SimilarQuestions');
+    hideSelector('[class*="SimilarQuestions"]');
+    hideSelector('.Card:has(.SimilarQuestions-title)');
 
     // Text fallbacks for hashed/class-unstable blocks
     findElementsByExactText('推荐阅读').forEach(el => hideClosestBlock(el, 8));
+    findElementsByExactText('相关问题').forEach(el => {
+      const card = el.closest('.Card, [class*="SimilarQuestions"]');
+      if (card) hideElement(card);
+      else hideClosestBlock(el, 6);
+    });
   }
 
   function hideZhihuZhidaExtras() {
