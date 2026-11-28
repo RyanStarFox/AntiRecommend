@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anti-Recommend
 // @namespace    https://github.com/RyanStarFox/AntiRecommend
-// @version      1.7.7
+// @version      1.7.8
 // @description  Remove recommendations/hot lists, disable autoplay, and redirect distracting entry pages on YouTube, Bilibili, and Zhihu (ad blocking moved to AntiAds)
 // @author       ryanstarfox
 // @match        https://www.youtube.com/*
@@ -219,12 +219,17 @@
 
     /* ===== Zhihu ===== */
 
-    /* Hot-search sidebar ("大家都在搜") */
+    /* Hot-search sidebar ("大家都在搜") — search / question / answer pages */
     .HotSearchCard,
     [class*="HotSearchCard"],
     div:has(> .HotSearchCard),
     [data-smart-sticky-anchor]:has(.HotSearchCard),
-    .Search-container [class*="HotSearchCard"] {
+    .Search-container [class*="HotSearchCard"],
+    .Question-sideColumn .HotSearchCard,
+    .Question-sideColumn [class*="HotSearchCard"],
+    .Question-sideColumn div:has(> .HotSearchCard),
+    .Answer-sideColumn .HotSearchCard,
+    .Answer-sideColumn [class*="HotSearchCard"] {
       display: none !important;
       visibility: hidden !important;
       height: 0 !important;
@@ -333,11 +338,13 @@
   }
 
   function injectStyle() {
-    if (document.getElementById(STYLE_ID)) return;
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = css;
-    (document.head || document.documentElement).appendChild(style);
+    let style = document.getElementById(STYLE_ID);
+    if (!style) {
+      style = document.createElement('style');
+      style.id = STYLE_ID;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    if (style.textContent !== css) style.textContent = css;
   }
 
   injectStyle();
@@ -839,28 +846,49 @@
   }
 
   function nukeZhihuHotSearch() {
+    injectStyle();
     const roots = new Set();
 
-    document.querySelectorAll('.HotSearchCard, [class*="HotSearchCard"]').forEach(el => {
-      const root = el.closest('.HotSearchCard') || el;
+    const isSafeHotSearchRoot = el => {
+      if (!el || el === document.body || el === document.documentElement) return false;
+      // Never hide the whole side column — it also hosts author cards.
+      if (el.classList && (
+        el.classList.contains('Question-sideColumn') ||
+        el.classList.contains('Answer-sideColumn') ||
+        el.classList.contains('App-main')
+      )) return false;
+      return true;
+    };
+
+    document.querySelectorAll('.HotSearchCard').forEach(root => {
       roots.add(root);
-      const sticky = root.closest('[data-smart-sticky-anchor]') || root.parentElement;
-      if (sticky && sticky !== document.body) roots.add(sticky);
+      // Only hide the immediate wrapper if it solely wraps this card.
+      const parent = root.parentElement;
+      if (
+        parent &&
+        isSafeHotSearchRoot(parent) &&
+        parent.children.length === 1 &&
+        !parent.classList.contains('Question-sideColumn')
+      ) {
+        roots.add(parent);
+      }
+      const sticky = root.closest('[data-smart-sticky-anchor]');
+      if (sticky && isSafeHotSearchRoot(sticky)) roots.add(sticky);
     });
 
     // Title / refresh-button fallbacks when class names hash away
     findElementsByExactText('大家都在搜').forEach(el => {
-      const card = el.closest('.HotSearchCard, [class*="HotSearch"]') || hideClosestBlock(el, 6);
-      if (card) roots.add(card);
+      const card = el.closest('.HotSearchCard') || hideClosestBlock(el, 4);
+      if (card && isSafeHotSearchRoot(card)) roots.add(card);
     });
     document.querySelectorAll('button').forEach(btn => {
       if ((btn.textContent || '').replace(/\s+/g, '') !== '换一换') return;
-      const card = btn.closest('.HotSearchCard, [class*="HotSearch"]');
+      const card = btn.closest('.HotSearchCard');
       if (card) roots.add(card);
     });
 
     roots.forEach(el => {
-      if (!el || el === document.body || el === document.documentElement) return;
+      if (!isSafeHotSearchRoot(el)) return;
       el.setAttribute('data-anti-recommend-hidden', '1');
       el.style.setProperty('display', 'none', 'important');
       el.style.setProperty('visibility', 'hidden', 'important');
